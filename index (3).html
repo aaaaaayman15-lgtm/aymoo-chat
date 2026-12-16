@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <title>Aymoo Chat</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{--bg:#090909;--panel:#141414;--gold:#d8ad55;--gold2:#f3d58b;--text:#f5f1e8;--muted:#aaa294;--line:#393024;--red:#ff7777}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#241b0d 0,#0b0b0b 48%,#070707 100%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;padding:22px}
+    .wrap{width:min(100%,460px)}
+    .brand{text-align:center;margin-bottom:22px}
+    .logo{width:76px;height:76px;border:1px solid var(--gold);border-radius:24px;display:grid;place-items:center;margin:0 auto 12px;color:var(--gold2);font-size:30px;font-weight:800;box-shadow:0 0 35px #d8ad5522;background:linear-gradient(145deg,#211a0e,#0c0c0c)}
+    h1{margin:0;color:var(--gold2);font-size:29px;letter-spacing:.5px}
+    .tag{color:var(--muted);margin-top:6px;font-size:13px}
+    .card{background:linear-gradient(145deg,#171717,#101010);border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 20px 70px #0009}
+    .tabs{display:flex;gap:8px;background:#090909;padding:5px;border:1px solid #29231a;border-radius:13px;margin-bottom:22px}
+    .tabs button{flex:1;background:transparent;color:var(--muted);border:0;border-radius:9px;padding:11px;cursor:pointer;font-weight:700}
+    .tabs button.active{background:linear-gradient(100deg,#a8792c,#e8c675);color:#17110a}
+    label{display:block;color:#e8d6ad;font-size:13px;margin:14px 2px 7px}
+    input{width:100%;background:#090909;border:1px solid #393024;border-radius:11px;padding:14px;color:white;outline:none;font-size:15px}
+    input:focus{border-color:var(--gold);box-shadow:0 0 0 3px #d8ad5518}
+    .mainbtn{width:100%;border:0;border-radius:12px;padding:14px;margin-top:20px;background:linear-gradient(100deg,#a8792c,#f0d18a);color:#17110a;font-weight:800;font-size:16px;cursor:pointer}
+    .mainbtn:disabled{opacity:.6;cursor:wait}
+    .msg{font-size:13px;line-height:1.7;margin-top:14px;min-height:22px;color:var(--muted);text-align:center}
+    .msg.error{color:var(--red)}.msg.ok{color:#a9d9a5}
+    .hidden{display:none!important}
+    .welcome{font-size:20px;color:var(--gold2);margin:0 0 8px}
+    .sub{color:var(--muted);font-size:14px;line-height:1.8}
+    .status{margin-top:18px;padding:15px;border:1px solid var(--line);border-radius:13px;background:#0b0b0b;line-height:1.8}
+    .logout{background:transparent;border:1px solid var(--line);color:var(--gold2);border-radius:10px;padding:10px 15px;margin-top:16px;cursor:pointer}
+    footer{text-align:center;color:#766d5e;font-size:11px;margin-top:16px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="brand">
+      <div class="logo">A</div>
+      <h1>Aymoo Chat</h1>
+      <div class="tag">مساحتك الخاصة للتواصل العائلي</div>
+    </header>
+
+    <section class="card" id="authCard">
+      <div class="tabs">
+        <button id="loginTab" class="active" type="button">تسجيل الدخول</button>
+        <button id="signupTab" type="button">إنشاء حساب</button>
+      </div>
+      <form id="authForm">
+        <div id="nameField" class="hidden">
+          <label for="fullName">الاسم</label>
+          <input id="fullName" type="text" autocomplete="name" placeholder="اكتب اسمك">
+        </div>
+        <label for="email">البريد الإلكتروني</label>
+        <input id="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+        <label for="password">كلمة المرور</label>
+        <input id="password" type="password" autocomplete="current-password" placeholder="6 أحرف على الأقل" minlength="6" required>
+        <button class="mainbtn" id="submitBtn" type="submit">دخول</button>
+      </form>
+      <div class="msg" id="authMsg" role="status"></div>
+    </section>
+
+    <section class="card hidden" id="accountCard">
+      <h2 class="welcome">أهلًا بيك في Aymoo Chat</h2>
+      <div class="sub" id="userEmail"></div>
+      <div class="status" id="accountStatus">تم تسجيل الدخول بنجاح.</div>
+      <button class="logout" id="logoutBtn" type="button">تسجيل الخروج</button>
+    </section>
+    <footer> Aymoo Chat · مساحة عائلية خاصة </footer>
+  </main>
+
+<script>
+(() => {
+  const SUPABASE_URL = "https://ckjjcunwfyieeqmjaxjm.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_q3sPLo5LGUoFz4reQMlNnQ_yoEnsRyF";
+  const $ = id => document.getElementById(id);
+  const authCard = $("authCard"), accountCard = $("accountCard");
+  let mode = "login";
+  let client = null;
+
+  function message(text, kind="") {
+    $("authMsg").textContent = text;
+    $("authMsg").className = "msg " + kind;
+  }
+  function setMode(next) {
+    mode = next;
+    $("loginTab").classList.toggle("active", mode === "login");
+    $("signupTab").classList.toggle("active", mode === "signup");
+    $("nameField").classList.toggle("hidden", mode !== "signup");
+    $("submitBtn").textContent = mode === "login" ? "دخول" : "إنشاء الحساب";
+    $("password").autocomplete = mode === "login" ? "current-password" : "new-password";
+    message("");
+  }
+  function showAccount(user) {
+    authCard.classList.add("hidden");
+    accountCard.classList.remove("hidden");
+    $("userEmail").textContent = user.email || "";
+    $("accountStatus").textContent = "حسابك اتسجل ودخلت بنجاح. واجهة طلب الانضمام والدردشة هتتفعّل بعد توصيل جداول وصلاحيات قاعدة البيانات.";
+  }
+  function showAuth() {
+    accountCard.classList.add("hidden");
+    authCard.classList.remove("hidden");
+  }
+
+  $("loginTab").addEventListener("click", () => setMode("login"));
+  $("signupTab").addEventListener("click", () => setMode("signup"));
+
+  try {
+    if (!window.supabase) throw new Error("تعذر تحميل مكتبة Supabase. حدّث الصفحة وجرب تاني.");
+    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  } catch (e) {
+    message(e.message, "error");
+    $("submitBtn").disabled = true;
+  }
+
+  $("authForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!client) return;
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    const fullName = $("fullName").value.trim();
+    const btn = $("submitBtn");
+    btn.disabled = true;
+    btn.textContent = "لحظة...";
+    message("");
+    try {
+      let result;
+      if (mode === "signup") {
+        result = await client.auth.signUp({
+          email, password,
+          options: { data: { full_name: fullName } }
+        });
+      } else {
+        result = await client.auth.signInWithPassword({ email, password });
+      }
+      if (result.error) throw result.error;
+      if (mode === "signup" && !result.data.session) {
+        message("تم إنشاء الحساب. افتح بريدك الإلكتروني واضغط رابط التأكيد، وبعدها ارجع سجل دخول.", "ok");
+      } else if (result.data.user) {
+        showAccount(result.data.user);
+      }
+    } catch (err) {
+      message(err.message || "حصل خطأ. راجع البيانات وحاول تاني.", "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = mode === "login" ? "دخول" : "إنشاء الحساب";
+    }
+  });
+
+  $("logoutBtn").addEventListener("click", async () => {
+    if (client) await client.auth.signOut();
+    showAuth();
+    $("authForm").reset();
+    setMode("login");
+  });
+
+  if (client) {
+    client.auth.getSession().then(({data}) => {
+      if (data.session?.user) showAccount(data.session.user);
+    });
+    client.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) showAccount(session.user);
+    });
+  }
+})();
+</script>
+</body>
+</html>
